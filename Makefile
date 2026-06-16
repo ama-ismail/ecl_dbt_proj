@@ -4,8 +4,10 @@ SCALE ?= dev
 DBT = /opt/dbt-venv/bin/dbt
 EXEC = docker compose exec -T airflow-scheduler bash -c
 DBTC = cd /opt/airflow/dbt &&
+# upstream-манифест домена flights (dbt-Mesh) — источник для запиненной копии
+UPSTREAM_FLIGHTS ?= ../../data-platform/dbt/target/manifest.json
 
-.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean
+.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream
 
 help:                ## список целей
 	@grep -E '^[a-z].*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t— /'
@@ -43,6 +45,10 @@ docs:                ## сгенерировать dbt docs
 
 trigger:             ## запустить Airflow-DAG на DT
 	docker compose exec -T airflow-scheduler airflow dags trigger ecl__0rchestrator --conf '{"report_dt": "$(DT)"}'
+
+refresh-upstream:    ## обновить запиненный upstream-манифест flights (dbt-Mesh / dbt-loom)
+	cp $(UPSTREAM_FLIGHTS) dbt/upstream/flights/manifest.json
+	@echo "upstream flights manifest обновлён из $(UPSTREAM_FLIGHTS)"
 
 psql:                ## psql к хранилищу
 	docker exec -it ecl_postgres psql -U ecl -d ecl

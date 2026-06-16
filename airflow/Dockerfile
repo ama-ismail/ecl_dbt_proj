@@ -13,7 +13,11 @@ RUN python -m venv /opt/dbt-venv \
  && /opt/dbt-venv/bin/pip install --no-cache-dir \
       "dbt-core==1.8.9" \
       "dbt-postgres==1.8.2" \
+      "dbt-loom==0.9.4" \
  && chown -R airflow:0 /opt/dbt-venv
+# dbt-loom — dbt-Mesh плагин (cross-project ref). Ставится в ТОТ ЖЕ venv, что и dbt,
+# иначе не подхватится как плагин. Конфиг — dbt/dbt_loom.config.yml, upstream-манифест
+# домена flights запинен в dbt/upstream/flights/ (обновление — make refresh-upstream).
 
 USER airflow
 

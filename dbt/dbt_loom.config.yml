@@ -5,9 +5,13 @@
 # Плагин читает только manifest (артефакт), запросов к БД flights не делает.
 #
 # ВАЖНО: dbt-loom 0.9.4 НЕ раскрывает Jinja (env_var) в path — указываем литеральный путь.
-# Это путь, по которому манифест домена flights смонтирован в Airflow платформы.
+# Запиненная копия upstream-манифеста домена flights (артефакт, не исходник ECL),
+# лежит в dbt/upstream/flights/ — отдельный путь, который dbt ECL НЕ перезаписывает.
+# НЕЛЬЗЯ указывать на собственный dbt/target/manifest.json — он затирается каждым
+# прогоном ECL (project_name=ecl), и узлы flights пропадают → ref не резолвится.
+# Обновление копии из домена flights — `make refresh-upstream` (см. Makefile).
 manifests:
   - name: flights
     type: file
     config:
-      path: /opt/airflow/dbt/target/manifest.json
+      path: /opt/airflow/dbt/upstream/flights/manifest.json
