@@ -19,7 +19,10 @@ with metric_inputs as (
 )
 select
     {{ report_dt() }} as report_dt,
-    mi.deal_id, mi.deal_dep_id, mi.deal_no, mi.refer_id,
+    mi.deal_id, 
+    mi.deal_dep_id, 
+    mi.deal_no, 
+    mi.refer_id,
     mi.pd_val as metric_val,
     {{ calculated_from('mi', ['deal_id','deal_dep_id','deal_no','refer_id','pd_val']) }} as calculated_from,
     now() as load_dttm
