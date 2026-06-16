@@ -8,6 +8,8 @@
 Версия для Airflow 3.2 (операторы из providers.standard, Cosmos LoadMode.DBT_MANIFEST).
 dbt-проект ECL примонтирован в платформенный Airflow как /opt/airflow/ecl_dbt.
 Креды БД берутся ТОЛЬКО из team-scoped connection `ecl_postgres`.
+
+#  >>>>>>>>>>>>>>>>>>>>>>>>>> ТОЖЕ ПРОВЕРКА ОБНОВЛЕНИЯ )))))))))))))))))))
 """
 from datetime import datetime
 
