@@ -1,0 +1,52 @@
+version: 2
+
+sources:
+  - name: ecl__stg
+    schema: ecl__stg
+    description: >
+      Приземлённые источники (синтетика). Граница source проекта — см. ASSUMPTIONS §1.
+      Создаются генератором data_gen/generate.py.
+    tables:
+      # --- сырые «зеркала» источников ---
+      - name: g_cli
+      - name: g_clihst
+      - name: g_cliaffbnk
+      - name: t_dea
+      - name: l_dea
+      - name: t_ord
+      - name: t_deacls_std
+      - name: c_dep_std
+      - name: t_deaprm
+      - name: l_ensdsc_std
+      - name: l_mortgage
+      - name: l_mrtdea
+      - name: t_procmem
+      - name: t_process
+      - name: t_bop_stat_std
+      - name: bankruptcy
+      - name: extrajudicial_bankruptcy
+      - name: d_law_suits
+      - name: r_lpr
+      # --- приземлённые расчётные таблицы (срез на report_dt) ---
+      - name: f_init_ptf
+        loaded_at_field: load_dttm
+      - name: f_eff_rate
+      - name: f_dpd_dflt_dt
+      - name: f_dpd_dflt_on_report_dt
+      - name: f_dpd30plus_month
+      - name: f_bank_restr_dt
+
+  - name: ecl_gen
+    schema: ecl__stg
+    description: >
+      Справочники/миграции, зависящие от портфеля (генерируются скриптом, не seeds).
+    tables:
+      - name: r_coef_indv_reserves
+      - name: r_migr_rfm_msb
+      - name: r_migr_mfo_restr
+      - name: r_migr_mfo_init_pd
+      - name: r_migr_mfo_msbgo_loan
+      - name: r_migr_mfo_shareholder
+      - name: r_migr_cdw_indv_signfcnt
+      - name: f_indv_signfcnt_migr
+      - name: r_signfcnt_limit

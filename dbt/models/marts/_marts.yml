@@ -1,0 +1,156 @@
+version: 2
+
+models:
+  - name: f_lnk_client_deal
+    description: Связь клиента со сделками (база витрины). На каждую report_dt — активные на дату сделки.
+    columns:
+      - name: report_dt
+        tests: [not_null]
+      - name: deal_id
+        tests: [not_null]
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [report_dt, deal_id, deal_dep_id]
+
+  - name: f_stage
+    description: Стадии обесценения 1/2/3.
+    columns:
+      - name: metric_val
+        description: Стадия (1/2/3)
+        tests:
+          - accepted_values: {values: [1, 2, 3]}
+
+  - name: f_bucket
+    description: Финальный бакет 1..7 для подбора PD/PDMacro/EAD.
+    columns:
+      - name: metric_val
+        tests:
+          - accepted_values: {values: [1, 2, 3, 4, 5, 6, 7]}
+
+  - name: f_pd
+    columns:
+      - name: metric_val
+        description: PD ∈ [0,1]
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1
+              row_condition: "metric_val is not null"
+
+  - name: f_lgd
+    columns:
+      - name: metric_val
+        description: LGD ∈ [0,1]
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1.0001
+              row_condition: "metric_val is not null"
+
+  - name: f_reserves_amount
+    description: Сумма резервов на дату отчёта (>= 0).
+    columns:
+      - name: metric_val
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1e18
+              row_condition: "metric_val is not null"
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns: [report_dt, deal_id, deal_dep_id]
+
+  - name: dm_reserves_chk
+    description: >
+      Широкая историческая витрина всех метрик f_* (уровень сделка/клиент). Аналог VIEW ecl__calc.dm_reserves_chk.
+    columns:
+      - name: report_dt
+        description: Отчетная дата
+        tests: [not_null]
+      - name: deal_id
+        description: Идентификатор сделки
+        tests: [not_null]
+      - name: deal_dep_id
+        description: Подразделение сделки
+      - name: cli_id
+        description: Идентификатор клиента
+      - name: cli_dep_id
+        description: Подразделение клиента
+      - name: bal_to0adj
+        description: Скорректированный баланс с нижней границей 0 (метрика f_bal_to0adj)
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1e18
+              row_condition: "bal_to0adj is not null"
+      - name: rem_duration
+        description: Остаток срока договора по графику (в кварталах). Метрика f_rem_duration
+      - name: dflt_dpd_last_dt
+        description: Последняя отчетная дата займа с просрочкой NPL+. Метрика f_dflt_dpd_last_dt
+      - name: dflt_restr_last_dt
+        description: Последняя дата реструктуризации. Метрика f_dflt_restr_last_dt
+      - name: dflt_fraud_last_dt
+        description: Сделки с установленным фактом мошенничества. Метрика f_dflt_fraud_last_dt
+      - name: dpd_basket
+        description: Корзины просрочки на отчетную дату. Метрика f_dpd_basket
+      - name: indv_signfcnt
+        description: Дата классификации индивидуальной существенности. Метрика f_indv_signfcnt
+      - name: dflt_bankruptcy_last_dt
+        description: Лица, подавшие на внесудебное/судебное банкротство. Метрика f_dflt_bankruptcy_last_dt
+      - name: dflt_court_last_dt
+        description: Статусы судебного производства. Метрика f_dflt_court_last_dt
+      - name: prdct_sgmnt
+        description: Пулы сделок по продуктовым сегментам. Метрика f_prdct_sgmnt
+      - name: branch_sgmnt
+        description: Пулы сделок по филиальным сегментам. Метрика f_branch_sgmnt
+      - name: main_pledge_allocated_mrkt_val
+        description: Аллоцированная рыночная стоимость основных залогов. Метрика f_main_pledge_allocated_mrkt_val
+      - name: dflt_0verall_last_dt
+        description: Последняя дата в дефолте. Метрика f_dflt_0verall_last_dt
+      - name: main_pledge
+        description: Пулы сделок по основным залогам. Метрика f_main_pledge
+      - name: months_since_last_dflt
+        description: Количество месяцев с последнего дефолта. Метрика f_months_since_last_dflt
+      - name: cure_deals_list
+        description: Список оздоровленных сделок на дату. Метрика f_cure_deals_list
+      - name: lgd_given_pledge_realization
+        description: LGD при реализации залога. Метрика f_lgd_given_pledge_realization
+      - name: months_in_dflt
+        description: Кол-во месяцев в дефолте. Метрика f_months_in_dflt
+      - name: stage
+        description: Стадии обесценения. Метрика f_stage
+        tests:
+          - accepted_values: {values: [1, 2, 3], config: {where: "stage is not null"}}
+      - name: bucket
+        description: Финальный бакет для подбора PD/PDMacro/EAD. Метрика f_bucket
+        tests:
+          - accepted_values: {values: [1, 2, 3, 4, 5, 6, 7], config: {where: "bucket is not null"}}
+      - name: rem_duration_4qmin_adj
+        description: Скорректированный остаток срока (мин 4 квартала). Метрика f_rem_duration_4qmin_adj
+      - name: lgd
+        description: Доля потерь при дефолте. Метрика f_lgd
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1.0001
+              row_condition: "lgd is not null"
+      - name: pd
+        description: Коэффициенты PD. Метрика f_pd
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1
+              row_condition: "pd is not null"
+      - name: pd_macro
+        description: Коэффициенты PD MACRO. Метрика f_pd_macro
+      - name: ead
+        description: Экспозиция (EAD). Метрика f_ead
+      - name: reserves_pool_coef
+        description: Коэффициент резервирования по пулам. Метрика f_reserves_pool_coef
+      - name: reserves_amount
+        description: Сумма резервов на дату отчета. Метрика f_reserves_amount
+        tests:
+          - dbt_expectations.expect_column_values_to_be_between:
+              min_value: 0
+              max_value: 1e18
+              row_condition: "reserves_amount is not null"

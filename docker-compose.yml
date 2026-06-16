@@ -1,0 +1,100 @@
+# ECL / МСФО9 — postgres + dbt + airflow(Cosmos). LocalExecutor, без celery/redis.
+# Поднять:  docker compose up -d --build
+# Postgres 16 обслуживает и хранилище ECL (БД ecl), и метаданные Airflow (БД airflow).
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+  image: ecl-airflow:2.10.5
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://ecl:ecl@postgres:5432/airflow
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/airflow/dags
+    AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: '15'
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: 'true'
+    DBT_PROFILES_DIR: /opt/airflow/dbt
+    # Подключение к хранилищу ECL для дагов/Cosmos
+    ECL_DB_HOST: postgres
+    ECL_DB_PORT: '5432'
+    ECL_DB_USER: ecl
+    ECL_DB_PASSWORD: ecl
+    ECL_DB_NAME: ecl
+    PIP_ADDITIONAL_REQUIREMENTS: ''
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./dbt:/opt/airflow/dbt
+    - ./data_gen:/opt/airflow/data_gen
+  user: "50000:0"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: ecl_postgres
+    shm_size: '2gb'                    # default /dev/shm = 64m мало для parallel workers на full scale (resize ... No space left on device)
+    environment:
+      POSTGRES_USER: ecl
+      POSTGRES_PASSWORD: ecl
+      POSTGRES_DB: ecl
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ecl -d ecl"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username admin --password admin \
+          --firstname admin --lastname admin \
+          --role Admin --email admin@example.com || true
+        # Connection на хранилище ECL (используется дагами и Cosmos profile)
+        airflow connections delete ecl_postgres || true
+        airflow connections add ecl_postgres \
+          --conn-type postgres --conn-host postgres --conn-port 5432 \
+          --conn-login ecl --conn-password ecl --conn-schema ecl
+    restart: on-failure
+
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: ecl_airflow_scheduler
+    command: scheduler
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: ecl_airflow_webserver
+    command: webserver
+    ports:
+      - "8081:8080"
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

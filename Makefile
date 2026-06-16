@@ -1,0 +1,51 @@
+# Хелпер для ECL/МСФО9 dbt-проекта. Использование: make <цель>
+DT ?= 2025-08-31
+SCALE ?= dev
+DBT = /opt/dbt-venv/bin/dbt
+EXEC = docker compose exec -T airflow-scheduler bash -c
+DBTC = cd /opt/airflow/dbt &&
+
+.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean
+
+help:                ## список целей
+	@grep -E '^[a-z].*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t— /'
+
+up:                  ## собрать образ и поднять стек
+	chmod -R 777 airflow/logs dbt || true
+	docker compose up -d --build
+
+down:                ## остановить стек
+	docker compose down
+
+gen:                 ## сгенерировать синтетику (SCALE=dev|full)
+	docker compose exec -T airflow-scheduler python /opt/airflow/data_gen/generate.py --scale $(SCALE)
+
+deps:                ## dbt deps
+	$(EXEC) "$(DBTC) $(DBT) deps"
+
+seed:                ## загрузить справочники (seeds)
+	$(EXEC) "$(DBTC) $(DBT) seed"
+
+snapshot:            ## SCD2-снапшоты источников
+	$(EXEC) "$(DBTC) $(DBT) snapshot"
+
+build:               ## полный прогон (seeds+snapshots+models+tests) на DT
+	$(EXEC) "$(DBTC) $(DBT) build --vars '{report_dt: $(DT)}'"
+
+run:                 ## только модели на DT
+	$(EXEC) "$(DBTC) $(DBT) run --vars '{report_dt: $(DT)}'"
+
+test:                ## только тесты на DT
+	$(EXEC) "$(DBTC) $(DBT) test --vars '{report_dt: $(DT)}'"
+
+docs:                ## сгенерировать dbt docs
+	$(EXEC) "$(DBTC) $(DBT) docs generate --vars '{report_dt: $(DT)}'"
+
+trigger:             ## запустить Airflow-DAG на DT
+	docker compose exec -T airflow-scheduler airflow dags trigger ecl__0rchestrator --conf '{"report_dt": "$(DT)"}'
+
+psql:                ## psql к хранилищу
+	docker exec -it ecl_postgres psql -U ecl -d ecl
+
+clean:               ## снести стек и тома
+	docker compose down -v

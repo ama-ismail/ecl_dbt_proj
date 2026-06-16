@@ -1,0 +1,10 @@
+version: 2
+
+# Публичный data product домена credit_risk (dbt-Mesh).
+# Другие домены могут ссылаться: {{ ref('ecl', 'dm_reserves_chk') }}.
+models:
+  - name: dm_reserves_chk
+    description: >
+      Витрина резервов ECL/МСФО9 (широкая, LEFT JOIN всех f_* на f_lnk_client_deal).
+      Публичная — экспонируется как data product домена «кредитные риски».
+    access: public

@@ -1,0 +1,13 @@
+# dbt-loom — конфиг dbt-Mesh для домена credit_risk (ПОТРЕБИТЕЛЬ).
+#
+# Подключаем upstream-манифест домена flights: его публичные модели (access: public)
+# инжектятся в граф ECL, и на них можно ссылаться через {{ ref('flights', '<model>') }}.
+# Плагин читает только manifest (артефакт), запросов к БД flights не делает.
+#
+# Путь к манифесту flights монтируется в Airflow платформы (/opt/airflow/mesh/flights).
+manifests:
+  - name: flights
+    type: file
+    config:
+      path: "{{ env_var('FLIGHTS_MANIFEST_PATH', '/opt/airflow/mesh/flights/manifest.json') }}"
+    optional: true        # не падать, если домен flights ещё не опубликовал манифест

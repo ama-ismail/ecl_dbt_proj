@@ -1,0 +1,16 @@
+# Профиль dbt. Хост/порт берутся из env, чтобы один файл работал и внутри контейнера
+# (host=postgres), и при запуске dbt CLI с хоста (host=localhost).
+ecl:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('ECL_DB_HOST', 'localhost') }}"
+      port: "{{ env_var('ECL_DB_PORT', '5432') | int }}"
+      user: "{{ env_var('ECL_DB_USER', 'ecl') }}"
+      password: "{{ env_var('ECL_DB_PASSWORD', 'ecl') }}"
+      dbname: "{{ env_var('ECL_DB_NAME', 'ecl') }}"
+      schema: ecl__calc
+      threads: 8
+      keepalives_idle: 0
+      sslmode: disable
