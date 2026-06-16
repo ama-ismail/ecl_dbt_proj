@@ -63,6 +63,8 @@ models:
   - name: dm_reserves_chk
     description: >
       Широкая историческая витрина всех метрик f_* (уровень сделка/клиент). Аналог VIEW ecl__calc.dm_reserves_chk.
+    # dbt-Mesh: публичный data product домена credit_risk.
+    access: public
     columns:
       - name: report_dt
         description: Отчетная дата

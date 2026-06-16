@@ -4,10 +4,10 @@
 # инжектятся в граф ECL, и на них можно ссылаться через {{ ref('flights', '<model>') }}.
 # Плагин читает только manifest (артефакт), запросов к БД flights не делает.
 #
-# Путь к манифесту flights монтируется в Airflow платформы (/opt/airflow/mesh/flights).
+# ВАЖНО: dbt-loom 0.9.4 НЕ раскрывает Jinja (env_var) в path — указываем литеральный путь.
+# Это путь, по которому манифест домена flights смонтирован в Airflow платформы.
 manifests:
   - name: flights
     type: file
     config:
-      path: "{{ env_var('FLIGHTS_MANIFEST_PATH', '/opt/airflow/mesh/flights/manifest.json') }}"
-    optional: true        # не падать, если домен flights ещё не опубликовал манифест
+      path: /opt/airflow/dbt/target/manifest.json
