@@ -67,8 +67,6 @@ with DAG(
             load_method=LoadMode.DBT_MANIFEST,
             test_behavior=TestBehavior.AFTER_ALL,
             dbt_executable_path=DBT_EXECUTABLE,
-            # на случай dbt-Mesh: не рендерить инжектированные узлы чужих доменов
-            exclude=["package:flights"],
         ),
         operator_args={
             "install_deps": False,
