@@ -10,8 +10,6 @@ ECL/МСФО9 — управляющий DAG (Airflow + astronomer-cosmos).
 Параметр report_dt валидируется в диапазоне [2025-08-01, вчера] (как resolve_report_dt оригинала).
 
 Запуск: Trigger DAG w/ config -> выбрать report_dt. Дефолт — вчерашняя дата.
-
-#  >>>>>>>>>>>>>>>>>>>>>>>>>> ТЕПЕРЬ ЧЕРЕЗ WEB IDE )))))))))))))))))))  <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 """
 from datetime import datetime, timedelta
 from pathlib import Path

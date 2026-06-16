@@ -9,7 +9,6 @@
 dbt-проект ECL примонтирован в платформенный Airflow как /opt/airflow/ecl_dbt.
 Креды БД берутся ТОЛЬКО из team-scoped connection `ecl_postgres`.
 
-#  >>>>>>>>>>>>>>>>>>>>>>>>>> ТОЖЕ ПРОВЕРКА ОБНОВЛЕНИЯ )))))))))))))))))))
 """
 from datetime import datetime
 
