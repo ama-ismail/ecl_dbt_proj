@@ -1,0 +1,32 @@
+# Иммутабельный артефакт ВЕРСИИ МЕТОДИКИ IFRS9: dbt-проект, вшитый в образ.
+# Собирается CI на git-теге методики:
+#     docker build -f Dockerfile.methodology -t ecl-dbt:ifrs9-v1.0 .
+# Запускается как ОБЫЧНЫЙ таск платформы (под) и подключается к ОБЩЕЙ БД как ta__ecl_scen,
+# считает сценарий в схему ecl__scen. БЕЗ runtime git clone и node-/tmp — код версии вшит.
+# (Корп со Spark: заменить dbt-postgres -> dbt-spark; остальное идентично.)
+FROM python:3.11-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends git \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir \
+      "dbt-core==1.8.9" \
+      "dbt-postgres==1.8.2" \
+      "dbt-loom==0.9.4" \
+      "psycopg2-binary>=2.9"
+
+# Проект вшиваем по пути /opt/airflow/dbt (как в локальном стеке): dbt_loom.config.yml
+# содержит АБСОЛЮТНЫЙ путь к upstream-манифесту (loom 0.9.4 не раскрывает env_var в path),
+# поэтому путь проекта в образе должен совпадать.
+WORKDIR /opt/airflow/dbt
+COPY dbt/ /opt/airflow/dbt/
+COPY data_gen/scen_reproduce.py /opt/airflow/scen_reproduce.py
+
+ENV DBT_EXECUTABLE=dbt \
+    DBT_PROFILES_DIR=/opt/airflow/dbt \
+    DBT_LOOM_CONFIG_PATH=/opt/airflow/dbt/dbt_loom.config.yml \
+    SCEN_MATERIALIZE=project-dir \
+    SCEN_PROJECT_DIR=/opt/airflow/dbt
+
+# по умолчанию — запуск воспроизведения; версия методики == этот образ
+ENTRYPOINT ["python", "/opt/airflow/scen_reproduce.py"]

@@ -29,7 +29,14 @@ import psycopg2
 
 DBT = os.environ.get("DBT_EXECUTABLE", "/opt/dbt-venv/bin/dbt")
 DEFAULT_PROJECT = "/opt/airflow/dbt"      # развёрнутый проект (== latest); fallback и источник dbt_packages
-REPO = os.environ.get("SCEN_REPO_DIR", "/opt/airflow/repo")  # монтируется для git clone тегов
+REPO = os.environ.get("SCEN_REPO_DIR", "/opt/airflow/repo")  # монтируется для git clone тегов (локально)
+
+# Способ доставки кода нужной версии методики (pluggable):
+#   project-dir — КОРП: проект ВШИТ в иммутабельный per-tag образ ecl-dbt:<tag> (SCEN_PROJECT_DIR),
+#                 clone не нужен, /tmp не используется;
+#   local-git   — ЛОКАЛЬНО: git clone тега из смонтированного репо в /tmp.
+SCEN_MATERIALIZE = os.environ.get("SCEN_MATERIALIZE", "local-git")
+SCEN_PROJECT_DIR = os.environ.get("SCEN_PROJECT_DIR", DEFAULT_PROJECT)
 
 
 def connect():
@@ -71,11 +78,18 @@ def resolve(cur, report_dt, methodology_version):
 
 
 def materialize_project(tag, project_dir_override):
+    # 1) явный override каталога (CLI)
     if project_dir_override:
+        log(f"materialize=project-dir (override): {project_dir_override}")
         return project_dir_override, None
-    if tag and os.path.isdir(os.path.join(REPO, ".git")):
+    # 2) КОРП: иммутабельный per-tag образ — проект ВШИТ, ни clone, ни /tmp
+    if SCEN_MATERIALIZE == "project-dir":
+        log(f"materialize=project-dir (immutable artifact): {SCEN_PROJECT_DIR}")
+        return SCEN_PROJECT_DIR, None
+    # 3) ЛОКАЛЬНО: git clone тега из смонтированного репо в /tmp
+    if SCEN_MATERIALIZE == "local-git" and tag and os.path.isdir(os.path.join(REPO, ".git")):
         wt = f"/tmp/scen-{tag}-{uuid.uuid4().hex[:8]}"
-        log(f"git clone тега {tag} -> {wt}")
+        log(f"materialize=local-git: clone тега {tag} -> {wt}")
         subprocess.run(["git", "clone", "--quiet", "--branch", tag, REPO, wt], check=True)
         # переиспользуем уже скачанные пакеты dbt (без обращения к сети)
         src_pkgs = os.path.join(DEFAULT_PROJECT, "dbt_packages")

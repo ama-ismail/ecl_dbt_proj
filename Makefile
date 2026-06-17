@@ -7,7 +7,7 @@ DBTC = cd /opt/airflow/dbt &&
 # upstream-манифест домена flights (dbt-Mesh) — источник для запиненной копии
 UPSTREAM_FLIGHTS ?= ../../data-platform/dbt/target/manifest.json
 
-.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics log-run
+.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics log-run build-methodology-image
 
 help:                ## список целей
 	@grep -E '^[a-z].*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t— /'
@@ -57,6 +57,10 @@ scen-setup:          ## завести учётку/схемы сценарны�
 
 scen-run:            ## сценарный прогон метрик в ecl__scen на DT (--target scen --select staging marts)
 	$(EXEC) "$(DBTC) $(DBT) run --target scen --select staging marts --vars '{report_dt: $(DT)}'"
+
+VERSION ?= ifrs9-v1.0
+build-methodology-image: ## собрать иммутабельный образ версии методики (VERSION=ifrs9-v1.0)
+	docker build -f Dockerfile.methodology -t ecl-dbt:$(VERSION) .
 
 snapshot-metrics:    ## SCD2-история метрик в ecl__hist (после построения мартов)
 	$(EXEC) "$(DBTC) $(DBT) snapshot --select tag:metric_history"

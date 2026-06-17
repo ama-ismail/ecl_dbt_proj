@@ -1,0 +1,6 @@
+.git
+dbt/target
+dbt/logs
+airflow/logs
+**/__pycache__
+*.pyc
