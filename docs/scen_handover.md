@@ -112,14 +112,18 @@ docker run --rm --network ecl_dbt_project_default \
 6. **/tmp в корпе проблемный** (read-only поды, egress, governance) → корп-вариант = иммутабельный
    образ (`project-dir`), а не runtime clone в `/tmp`.
 
-## 5. Что осталось (следующие инкременты)
+## 5. Статус инкрементов
 
-1. **Врезка в прод-DAG `ecl__0rchestrator`**: после мартов — таск metric-снапшота
-   (`dbt snapshot --select tag:metric_history`) + `log-run` (запись координат). Сейчас прод-DAG этого
-   не делает → история/леджер копятся только вручную.
-2. **Backfill-исправление DAG** (прод, цикл по датам D…сегодня, по одной; `version_policy`
-   `effective`/`pinned`/`latest`; после каждой даты — metric-снапшот: рестейтмент сохраняется новой
-   knowledge-версией).
+СДЕЛАНО:
+1. **Врезка в прод-DAG `ecl__0rchestrator`** — Cosmos рендерит ВСЕ снапшоты в порядке зависимостей
+   (source до staging, metric `snp_f_*` после мартов); отдельный `run_snapshot` убран; после графа —
+   `log_run_ledger` (`data_gen/log_run.py`, psycopg2). История/леджер копятся автоматически на прод-прогоне.
+2. **Backfill-исправление DAG `ecl__backfill`** (`data_gen/backfill.py`): цикл по датам [from..to] по одной,
+   `dbt build --target dev` + `log_run` на каждую; `version_policy` `latest`/`pinned`/`effective`
+   (pinned/effective материализуют старый код через `materialize_project`). Стратегия check у metric-снапшотов
+   сохраняет оригинал, рестейтмент → новая knowledge-версия. Проверен `--dry-run`.
+
+ОСТАЛОСЬ:
 3. **Миграция на корп (Spark/Airflow 3.2 multi-team)** — НЕ делать сейчас, но учитывать:
    `dbt-postgres→dbt-spark`; `calculated_from` jsonb → map/json; `delete+insert` → merge/insert_overwrite;
    индексы/ANALYZE не нужны (партиции/stats); SCD2-историю можно заменить нативным time-travel
@@ -131,8 +135,10 @@ docker run --rm --network ecl_dbt_project_default \
 - Роли/схемы БД: `postgres/initdb/02_scen_role.sql`, `03_hist_schema.sql`, `04_audit.sql`.
 - История метрик: `dbt/snapshots/snp_metrics.sql`.
 - Реестр версий: `dbt/seeds/r_methodology_versions.csv`.
-- Леджер: `postgres/log_run.sql`.
+- Леджер: `postgres/log_run.sql` (host/make), `data_gen/log_run.py` (в-контейнере/DAG, psycopg2).
 - Воспроизведение: `data_gen/scen_reproduce.py`, `airflow/dags/ecl__scen_orchestrator.py`.
+- Backfill-исправление: `data_gen/backfill.py`, `airflow/dags/ecl__backfill.py`.
+- Прод-DAG (история+леджер): `airflow/dags/ecl__0rchestrator.py` (Cosmos-граф + log_run).
 - Иммутабельный артефакт: `Dockerfile.methodology`, `.dockerignore`.
 - Хелперы: `Makefile` (scen-setup, scen-run, snapshot-metrics, log-run, build-methodology-image).
 - Дизайн: `docs/versioning.md`.
