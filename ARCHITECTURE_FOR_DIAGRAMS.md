@@ -78,15 +78,25 @@ astronomer-cosmos**, поверх **синтетического** кредит�
 
 ## 2. Модель данных в PostgreSQL: базы и схемы
 
-База **`ecl`** содержит три схемы (создаются в `postgres/initdb/01_init.sql`):
+База **`ecl`** содержит схемы (создаются в `postgres/initdb/`: `01_init` — stg/calc/snap;
+`02_scen_role` — роль `ta__ecl_scen` + `ecl__scen`; `03_hist_schema` — `ecl__hist`; `04_audit` — `ecl__audit`):
 
 | Схема | Содержимое | Кто пишет |
 |---|---|---|
 | `ecl__stg` | Приземлённые источники (синтетика) + инварианты данных: справочники `r_*` (seeds + gen), `f_indv_signfcnt_migr`, связь `f_lnk_client_deal`, staging-вьюхи `stg_*` | генератор (таблицы/seeds), dbt (вьюхи, `f_lnk_client_deal`) |
-| `ecl__calc` | Расчётные метрики `f_*` + витрина `dm_reserves_chk` | dbt |
-| `ecl__snap` | SCD2-снапшоты изменяемых измерений `snp_*` | dbt snapshot |
+| `ecl__calc` | Расчётные метрики `f_*` + витрина `dm_reserves_chk` (текущий результат) | dbt (прод) |
+| `ecl__snap` | SCD2-снапшоты изменяемых ИСТОЧНИКОВ `snp_*` | dbt snapshot |
+| `ecl__hist` | SCD2-история МЕТРИК `snp_f_*` (knowledge-time) — для воспроизведения/рестейтментов | dbt snapshot (`tag:metric_history`) |
+| `ecl__audit` | `run_ledger` — координаты прогонов (версия методики, git, контрольная сумма) | оркестратор (psql/psycopg2) |
+| `ecl__scen` | Сценарные расчёты (воспроизведение/what-if) — изолированы от прода | `ta__ecl_scen` (`dbt --target scen`) |
 
 База **`airflow`** — метаданные Apache Airflow (та же инстанция PostgreSQL).
+
+**Воспроизводимость (scen-контур):** три оси версии — данные (`ecl__snap` SCD2 + партиции), методика
+(git-тег `ifrs9-vX.Y` + реестр `ecl__stg.r_methodology_versions`), результат (`ecl__hist`). DAG'и:
+`ecl__scen_orchestrator` (воспроизведение), `ecl__backfill` (исправление прода). Тумблер `dbt --target
+scen`; корп-доставка версии — иммутабельный образ `ecl-dbt:<tag>` (`Dockerfile.methodology`). Сверка в
+допуске (~1%), не бит-в-бит. Детали — `docs/versioning.md`, `docs/scen_handover.md`.
 
 ---
 

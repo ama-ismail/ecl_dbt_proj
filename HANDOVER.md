@@ -13,7 +13,10 @@
 | SCD2 | `ecl__snap.snp_*` | snapshot | история изменяемых измерений |
 | Staging | `ecl__stg.stg_*` | view | типизация + чтение «на report_dt» |
 | Метрики | `ecl__calc.f_*` | incremental (delete+insert) | расчёт метрик кредитного риска |
-| Витрина | `ecl__calc.dm_reserves_chk` | view | сборка всех метрик |
+| Витрина | `ecl__calc.dm_reserves_chk` | view | сборка всех метрик (состав — динамически из графа) |
+| История метрик | `ecl__hist.snp_f_*` | snapshot (check по `metric_val`) | SCD2-история результата (knowledge-time) для воспроизведения/рестейтментов |
+| Реестр прогонов | `ecl__audit.run_ledger` | таблица | координаты прогона (версия методики, git, контрольная сумма) |
+| Сценарные расчёты | `ecl__scen.*` | dbt (`--target scen`, `ta__ecl_scen`) | воспроизведение прошлых расчётов / what-if (read-only на прод) |
 
 ## 2. Соответствие «старый Airflow-даг → новая dbt-модель»
 
@@ -73,7 +76,19 @@ incremental `delete+insert` по `report_dt`. Самолинедж `calculated_f
 + `dbt seed`.
 
 ## 5. Эксплуатация
-- Регулярный прогон: Airflow DAG `ecl__0rchestrator` (Param `report_dt`) — `snapshot` → dbt run+test.
-- Идемпотентность: повторный прогон на ту же дату перезаписывает срез (delete+insert), без дублей.
+- Регулярный прогон: Airflow DAG `ecl__0rchestrator` (Param `report_dt`) — Cosmos-граф (source-снапшоты →
+  staging → марты → metric-снапшоты `ecl__hist` → тесты) + `log_run_ledger` (координаты в `ecl__audit`).
+- Идемпотентность: повторный прогон на ту же дату перезаписывает срез (delete+insert), без дублей;
+  metric-снапшот (стратегия `check`) новую версию НЕ плодит, если `metric_val` не изменился.
 - Качество: `dbt test` обязан быть зелёным; красный `assert_no_null_coefficients` = появилась комбинация
   ключей портфеля без строки в `r_coef_*` (пополнить сетку).
+
+## 6. Воспроизводимость прошлых расчётов (scen-контур)
+Полный runbook — `docs/scen_handover.md` и `docs/versioning.md`. Кратко для домена:
+- **Воспроизведение для аудита** — DAG `ecl__scen_orchestrator` (Trigger w/ config `report_dt`): пересчёт
+  той версией методики (git-тег из реестра `r_methodology_versions`), что была актуальна на дату, по
+  данным as-of, в изолированной схеме `ecl__scen` под учёткой `ta__ecl_scen`. Сверка с эталоном из
+  `ecl__audit.run_ledger` **в пределах допуска (~1%)** — НЕ бит-в-бит.
+- **Исправление прода (backfill)** — DAG `ecl__backfill` (диапазон дат, `version_policy`
+  `latest`/`pinned`/`effective`). Рестейтмент сохраняется новой версией в `ecl__hist`.
+- **Версия методики** тегируется в git (`ifrs9-vX.Y`) по утверждению методкомитета и заносится в реестр.

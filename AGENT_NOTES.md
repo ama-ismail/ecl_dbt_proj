@@ -15,9 +15,10 @@
 SCD2 as-of, идемпотентность). Стек обычно уже поднят (`docker compose ps`).
 
 ## Доступы / порты (ВАЖНО — нестандартные)
-- Postgres БД-хранилище: **`ecl`** (схемы `ecl__stg` / `ecl__calc` / `ecl__snap`), вторая БД `airflow` (метаданные).
+- Postgres БД-хранилище: **`ecl`** (схемы `ecl__stg` / `ecl__calc` / `ecl__snap` / `ecl__hist` / `ecl__audit` / `ecl__scen`), вторая БД `airflow` (метаданные).
   - с хоста: **`localhost:5433`**, внутри docker-сети: **`postgres:5432`**. Логин/пароль: **`ecl` / `ecl`**.
   - контейнер БД: **`ecl_postgres`**. SSL отключён (`sslmode=disable`).
+  - сценарная учётка **`ta__ecl_scen`** (read-only на прод-схемы, write только `ecl__scen`) — заводится `make scen-setup` (initdb `02–04`).
 - Airflow UI: **`http://localhost:8081`**, логин **`admin` / `admin`**. Контейнеры: `ecl_airflow_scheduler`, `ecl_airflow_webserver`.
 - Порты 5433/8081 выбраны из-за конфликтов 5432/8080 (на машине есть другой Postgres) — см. `docker-compose.yml`.
 
@@ -90,8 +91,25 @@ docker compose exec -T airflow-scheduler bash -c "cd /opt/airflow/dbt && /opt/db
   ```
 
 ## Оркестрация
-DAG **`ecl__0rchestrator`** (Cosmos, ~63 таски=узлы dbt). Запуск: `make trigger DT=2025-10-31`
-или UI → Trigger w/ config `{"report_dt":"2025-10-31"}`.
+DAG **`ecl__0rchestrator`** (Cosmos, ~93 таски=узлы dbt: source-снапшоты → staging → марты →
+metric-снапшоты `ecl__hist` → тесты, затем `log_run_ledger`). Запуск: `make trigger DT=2025-10-31`
+или UI → Trigger w/ config `{"report_dt":"2025-10-31"}`. Cosmos сам упорядочивает снапшоты по
+зависимостям (отдельного шага снапшота нет).
+
+## Воспроизводимость / сценарные расчёты (scen-контур)
+Полный дизайн и runbook — **`docs/scen_handover.md`** + `docs/versioning.md`. Кратко:
+- **Тумблер** `dbt --target scen` (vs `dev`=прод): схемы вычисляемых моделей → `ecl__scen` (макрос
+  `generate_schema_name`). Учётка `ta__ecl_scen` (read-only на прод, write только `ecl__scen`).
+- **Три оси версии:** данные (SCD2 `ecl__snap` + партиции), методика (git-тег + реестр
+  `r_methodology_versions`), результат (SCD2-история метрик `ecl__hist.snp_f_*`, snapshot `check` по `metric_val`).
+- **Реестр прогонов** `ecl__audit.run_ledger` (координаты + контрольная сумма) — пишет оркестратор
+  через psql/psycopg2 (`postgres/log_run.sql`, `data_gen/log_run.py`), НЕ dbt on-run-end (там INSERT не коммитится).
+- **DAG'и:** `ecl__scen_orchestrator` (воспроизведение/what-if, `data_gen/scen_reproduce.py`),
+  `ecl__backfill` (исправление прода, цикл по датам, `data_gen/backfill.py`).
+- **Корп-вариант доставки версии:** иммутабельный образ `ecl-dbt:<tag>` (`Dockerfile.methodology`,
+  `make build-methodology-image`) — без runtime git clone / `/tmp`.
+- Цели: `make scen-setup` (роли/схемы), `make snapshot-metrics`, `make log-run`, `make scen-run`.
+- **Допуск, не бит-в-бит:** сверка scen vs golden в пределах ~1% (проверено 0.01%).
 
 ## Быстрая проверка результата
 ```sql
@@ -127,3 +145,10 @@ select count(*) from ecl__calc.dm_reserves_chk where report_dt='2025-08-31' and 
 - Staging «на дату»: `dbt/models/staging/stg_*` + `as_of_snapshot` (макрос). Снапшоты: `dbt/snapshots/`.
 - Макросы: `dbt/macros/` (`report_dt`, `assert_report_dt`, `calculated_from`, `coef_estimation_mnth`, `as_of_snapshot`, кастомная схема).
 - Тесты: `dbt/models/marts/_marts.yml` + сингулярные `dbt/tests/assert_*.sql`.
+- Scen-контур: тумблер `dbt/macros/schema.sql` + `profiles.yml` (target `scen`); роли/схемы
+  `postgres/initdb/02_scen_role.sql` (`ta__ecl_scen`/`ecl__scen`), `03_hist_schema.sql` (`ecl__hist`),
+  `04_audit.sql` (`ecl__audit.run_ledger`); история метрик `dbt/snapshots/snp_metrics.sql`
+  (27 шт., `tag:metric_history`); реестр `dbt/seeds/r_methodology_versions.csv`; воспроизведение
+  `data_gen/scen_reproduce.py` + DAG `airflow/dags/ecl__scen_orchestrator.py`; backfill
+  `data_gen/backfill.py` + DAG `airflow/dags/ecl__backfill.py`; леджер `postgres/log_run.sql` /
+  `data_gen/log_run.py`; иммутабельный образ `Dockerfile.methodology`.
