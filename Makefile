@@ -7,7 +7,7 @@ DBTC = cd /opt/airflow/dbt &&
 # upstream-манифест домена flights (dbt-Mesh) — источник для запиненной копии
 UPSTREAM_FLIGHTS ?= ../../data-platform/dbt/target/manifest.json
 
-.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics
+.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics log-run
 
 help:                ## список целей
 	@grep -E '^[a-z].*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t— /'
@@ -53,12 +53,24 @@ refresh-upstream:    ## обновить запиненный upstream-мани�
 scen-setup:          ## завести учётку/схемы сценарных расчётов (ta__ecl_scen, ecl__scen, ecl__hist) на поднятой БД
 	docker compose exec -T postgres psql -U ecl -d ecl -v ON_ERROR_STOP=1 < postgres/initdb/02_scen_role.sql
 	docker compose exec -T postgres psql -U ecl -d ecl -v ON_ERROR_STOP=1 < postgres/initdb/03_hist_schema.sql
+	docker compose exec -T postgres psql -U ecl -d ecl -v ON_ERROR_STOP=1 < postgres/initdb/04_audit.sql
 
 scen-run:            ## сценарный прогон метрик в ecl__scen на DT (--target scen --select staging marts)
 	$(EXEC) "$(DBTC) $(DBT) run --target scen --select staging marts --vars '{report_dt: $(DT)}'"
 
 snapshot-metrics:    ## SCD2-история метрик в ecl__hist (после построения мартов)
 	$(EXEC) "$(DBTC) $(DBT) snapshot --select tag:metric_history"
+
+# Реестр прогонов: оркестратор вызывает после dbt. METH/TAG/SHA/DBTV — координаты версии методики.
+CMD ?= run
+METH ?= dev
+TAG ?=
+SHA ?=
+DBTV ?=
+log-run:             ## записать прогон в ecl__audit.run_ledger (после прод dbt run/build на DT)
+	docker compose exec -T postgres psql -U ecl -d ecl -v ON_ERROR_STOP=1 \
+	  -v cmd="$(CMD)" -v tgt=dev -v dt="$(DT)" -v meth="$(METH)" -v tag="$(TAG)" -v sha="$(SHA)" -v dbtv="$(DBTV)" \
+	  < postgres/log_run.sql
 
 psql:                ## psql к хранилищу
 	docker exec -it ecl_postgres psql -U ecl -d ecl

@@ -51,8 +51,27 @@
 
 - **Единица версионирования = весь проект**, зафиксированный annotated git-тегом `ifrs9-vX.Y`
   (тегируется по утверждению методкомитета, со ссылкой на приказ).
-- **Реестр эффективных дат** (`r_methodology_versions`: `version|git_tag|valid_from|valid_to|approval_ref`)
-  отвечает «какой код был актуален на `report_dt`» — это бизнес-атрибут, не дата коммита.
+- **Реестр эффективных дат** — сид `r_methodology_versions` (в `ecl__stg`):
+  `version|git_tag|valid_from|valid_to|approval_ref|description`. Отвечает «какой код был актуален
+  на `report_dt`» — бизнес-атрибут, не дата коммита. Резолв тега:
+  ```sql
+  select git_tag from ecl__stg.r_methodology_versions
+  where :report_dt between valid_from and valid_to order by valid_from desc limit 1;
+  ```
+
+### Реестр прогонов `ecl__audit.run_ledger`
+
+По строке на каждый **прод**-прогон `run/build` — координаты воспроизведения и сверки:
+`report_dt, methodology_version, git_tag, git_sha, dbt_version, pg_version, run_started_at,
+logged_at` (knowledge-time `K`) + контрольная сумма результата (`reserves_rows`, `reserves_sum`).
+
+Пишется **оркестратором через psql** (`postgres/log_run.sql`, цель `make log-run`) ПОСЛЕ dbt —
+а не dbt-хуком on-run-end: `run_query` с INSERT внутри хука dbt-postgres не коммитится. Оркестратор
+и так знает `git_tag/git_sha` (из checkout) и передаёт их. Сценарные прогоны в прод-леджер не пишут
+(учётка `ta__ecl_scen` — read-only на `ecl__audit`).
+
+Воспроизведение берёт из `run_ledger` координаты оригинала: `git_tag` (версия методики),
+`logged_at` (knowledge-time `K` для as-of посева) и `reserves_sum` (golden-эталон для сверки в допуске).
 
 ---
 

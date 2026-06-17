@@ -1,0 +1,2 @@
+version,git_tag,valid_from,valid_to,approval_ref,description
+ifrs9-v1.0,ifrs9-v1.0,2020-01-01,9999-12-31,baseline,Базовая методика ECL/IFRS9 (первый релиз)

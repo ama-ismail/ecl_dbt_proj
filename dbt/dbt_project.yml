@@ -50,6 +50,7 @@ models:
 seeds:
   ecl:
     +schema: ecl__stg
+    r_methodology_versions: {+column_types: {valid_from: date, valid_to: date}}
     r_coef_pd:        {+column_types: {estimation_mnth: date, load_dttm: date}}
     r_coef_pd_macro:  {+column_types: {estimation_mnth: date, load_dttm: date}}
     r_coef_ead_ttd:   {+column_types: {estimation_mnth: date, load_dttm: date}}
