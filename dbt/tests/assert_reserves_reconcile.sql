@@ -9,7 +9,7 @@ join {{ ref('f_bal_to0adj') }} bal
     on bal.report_dt = ra.report_dt and bal.deal_id = ra.deal_id and bal.deal_dep_id = ra.deal_dep_id
 join {{ ref('f_reserves_pool_coef') }} rpc
     on rpc.report_dt = ra.report_dt and rpc.deal_id = ra.deal_id and rpc.deal_dep_id = ra.deal_dep_id
-left join {{ source('ecl_gen', 'r_coef_indv_reserves') }} cir
+left join {{ ref('r_coef_indv_reserves') }} cir
     on cir.report_dt = ra.report_dt and cir.deal_id = ra.deal_id and cir.deal_dep_id = ra.deal_dep_id
     and cir.valid_from <= {{ report_dt() }} and cir.valid_to >= {{ report_dt() }}
 where ra.report_dt = {{ report_dt() }}

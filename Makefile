@@ -7,7 +7,7 @@ DBTC = cd /opt/airflow/dbt &&
 # upstream-манифест домена flights (dbt-Mesh) — источник для запиненной копии
 UPSTREAM_FLIGHTS ?= ../../data-platform/dbt/target/manifest.json
 
-.PHONY: help up down gen deps seed snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics log-run build-methodology-image
+.PHONY: help up down gen deps seed refdata snapshot build run test docs trigger logs psql clean refresh-upstream scen-setup scen-run snapshot-metrics log-run build-methodology-image
 
 help:                ## список целей
 	@grep -E '^[a-z].*:.*##' $(MAKEFILE_LIST) | sed 's/:.*##/\t— /'
@@ -27,6 +27,11 @@ deps:                ## dbt deps
 
 seed:                ## загрузить справочники (seeds)
 	$(EXEC) "$(DBTC) $(DBT) seed"
+
+refdata:             ## загрузить справочники rdmmesh в ecl__stg, пересобрать модели + SCD2
+	$(EXEC) "python /opt/airflow/dbt/rdm/load_refdata.py"
+	$(EXEC) "$(DBTC) $(DBT) run --select staging.rdm"
+	$(EXEC) "$(DBTC) $(DBT) snapshot --select tag:rdm"
 
 snapshot:            ## SCD2-снапшоты источников
 	$(EXEC) "$(DBTC) $(DBT) snapshot"

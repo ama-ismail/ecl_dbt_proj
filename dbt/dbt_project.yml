@@ -50,18 +50,10 @@ models:
 seeds:
   ecl:
     +schema: ecl__stg
+    # Справочники r_ecl_*/r_lnk_* и коэффициенты r_coef_* переведены на rdmmesh
+    # (models/staging/rdm/*, грузятся load_refdata.py из ecl__stg.rdm__*). Здесь
+    # остались только не-rdmmesh seed'ы.
     r_methodology_versions: {+column_types: {valid_from: date, valid_to: date}}
-    r_coef_pd:        {+column_types: {estimation_mnth: date, load_dttm: date}}
-    r_coef_pd_macro:  {+column_types: {estimation_mnth: date, load_dttm: date}}
-    r_coef_ead_ttd:   {+column_types: {estimation_mnth: date, load_dttm: date}}
-    r_coef_lgd:       {+column_types: {estimation_mnth: date, load_dttm: date}}
-    r_ecl_pledge_group:          {+column_types: {valid_from: date, valid_to: date}}
-    r_ecl_pledge_group_quality:  {+column_types: {metric_val: "numeric(18,6)", valid_from: date, valid_to: date}}
-    r_ecl_prdct_sgmnt:           {+column_types: {valid_from: date, valid_to: date}}
-    r_ecl_branch_sgmnt:          {+column_types: {valid_from: date, valid_to: date}}
-    r_lnk_branch_to_ecl_sgmnt:   {+column_types: {pledge_code: text, valid_from: date, valid_to: date}}
-    r_lnk_prdct_to_ecl_sgmnt:    {+column_types: {product_code: text, valid_from: date, valid_to: date}}
-    r_lnk_pledge_to_ecl_group:   {+column_types: {pledge_code: text, valid_from: date, valid_to: date}}
     r_report_dates:              {+column_types: {report_dt: date}}
 
 snapshots:

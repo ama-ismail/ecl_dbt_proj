@@ -41,7 +41,7 @@ sources:
     description: >
       Справочники/миграции, зависящие от портфеля (генерируются скриптом, не seeds).
     tables:
-      - name: r_coef_indv_reserves
+      # r_coef_indv_reserves переведён на rdmmesh -> models/staging/rdm/r_coef_indv_reserves.sql
       - name: r_migr_rfm_msb
       - name: r_migr_mfo_restr
       - name: r_migr_mfo_init_pd
@@ -50,3 +50,23 @@ sources:
       - name: r_migr_cdw_indv_signfcnt
       - name: f_indv_signfcnt_migr
       - name: r_signfcnt_limit
+
+  - name: rdm
+    schema: ecl__stg
+    description: >
+      Справочники, загруженные НАПРЯМУЮ из rdmmesh (rdm/load_refdata.py, минуя seeds).
+      «Текущее состояние» опубликованных версий; SCD2-историю по ним ведёт dbt snapshot
+      (snapshots/snp_rdm__*.sql, tag:rdm). Состав = enabled-источники в rdm/refdata_sources.yml.
+    tables:
+      - name: rdm__r_branch__r_ecl_branch_sgmnt
+      - name: rdm__r_branch__r_lnk_branch_to_ecl_sgmnt
+      - name: rdm__r_product__r_ecl_prdct_sgmnt
+      - name: rdm__r_product__r_lnk_prdct_to_ecl_sgmnt
+      - name: rdm__r_pledge__r_ecl_pledge_group
+      - name: rdm__r_pledge__r_ecl_pledge_group_quality
+      - name: rdm__r_pledge__r_lnk_pledge_to_ecl_group
+      - name: rdm__r_coefs__r_coef_ead_ttd
+      - name: rdm__r_coefs__r_coef_indv_reserves
+      - name: rdm__r_coefs__r_coef_lgd
+      - name: rdm__r_coefs__r_coef_pd
+      - name: rdm__r_coefs__r_coef_pd_macro

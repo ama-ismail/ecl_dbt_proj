@@ -8,7 +8,7 @@ with metric_inputs as (
     from {{ ref('f_bal_to0adj') }} bta
     inner join {{ ref('f_reserves_pool_coef') }} rpc
         on rpc.deal_id = bta.deal_id and rpc.deal_dep_id = bta.deal_dep_id and rpc.report_dt = {{ report_dt() }}
-    left join {{ source('ecl_gen', 'r_coef_indv_reserves') }} cir
+    left join {{ ref('r_coef_indv_reserves') }} cir
         on cir.deal_id = bta.deal_id and cir.deal_dep_id = bta.deal_dep_id
         and date_trunc('month', cir.report_dt) = date_trunc('month', {{ report_dt() }})
         and cir.valid_from <= {{ report_dt() }} and cir.valid_to >= {{ report_dt() }}

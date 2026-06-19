@@ -1,0 +1,97 @@
+# ──────────────────────────────────────────────────────────────────────────────
+# Откуда брать справочники: из rdmmesh (RDM-система), а не из руками заведённых
+# seed-CSV. Скрипт rdm/fetch_refdata.py по этому файлу ходит в HTTP-API rdmmesh,
+# тянет опубликованную версию каждого справочника плоской таблицей и кладёт CSV.
+# Дальше штатный `dbt seed` грузит их как обычные seed'ы.
+#
+# Домены кредитного риска в rdmmesh: r_branch (филиалы/сегменты), r_product (продукты),
+# r_pledge (залоги), r_coefs (коэффициенты). API отдаёт ТОЛЬКО опубликованные (published)
+# справочники — у r_pledge published-версий пока нет, поэтому они отключены.
+#
+# Выгрузка идёт в подпапку seeds/rdm/, чтобы не затирать исторические seed-файлы ECL
+# (в rdmmesh у этих справочников своя схема: ключ называется `code`, есть атрибут
+# load_dttm, а name_ru/label пустой). Имя seed'а dbt берёт по имени файла (не пути),
+# поэтому file делаем уникальным с префиксом домена: <domain>__<codeset>.
+# ──────────────────────────────────────────────────────────────────────────────
+
+defaults:
+  version: published        # published = последняя опубликованная версия
+  lang: ru
+  out_dir: rdm              # подпапка внутри dbt/seeds/ для выгрузок из rdmmesh
+
+sources:
+  # ── домен r_branch: филиалы и их связь с ECL-сегментами ──────────────────────
+  - file: r_branch__r_ecl_branch_sgmnt
+    domain: r_branch
+    codeset: r_ecl_branch_sgmnt
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_branch__r_lnk_branch_to_ecl_sgmnt
+    domain: r_branch
+    codeset: r_lnk_branch_to_ecl_sgmnt
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  # ── домен r_product: продуктовые сегменты ───────────────────────────────────
+  - file: r_product__r_ecl_prdct_sgmnt
+    domain: r_product
+    codeset: r_ecl_prdct_sgmnt
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_product__r_lnk_prdct_to_ecl_sgmnt
+    domain: r_product
+    codeset: r_lnk_prdct_to_ecl_sgmnt
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  # ── домен r_pledge: залоговые группы (опубликованы) ──────────────────────────
+  - file: r_pledge__r_ecl_pledge_group
+    domain: r_pledge
+    codeset: r_ecl_pledge_group
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_pledge__r_ecl_pledge_group_quality
+    domain: r_pledge
+    codeset: r_ecl_pledge_group_quality
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_pledge__r_lnk_pledge_to_ecl_group
+    domain: r_pledge
+    codeset: r_lnk_pledge_to_ecl_group
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  # ── домен r_coefs: коэффициенты модели (опубликованы) ────────────────────────
+  - file: r_coefs__r_coef_ead_ttd
+    domain: r_coefs
+    codeset: r_coef_ead_ttd
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_coefs__r_coef_indv_reserves
+    domain: r_coefs
+    codeset: r_coef_indv_reserves
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_coefs__r_coef_lgd
+    domain: r_coefs
+    codeset: r_coef_lgd
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_coefs__r_coef_pd
+    domain: r_coefs
+    codeset: r_coef_pd
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}
+
+  - file: r_coefs__r_coef_pd_macro
+    domain: r_coefs
+    codeset: r_coef_pd_macro
+    enabled: true
+    rename: {code: id, effective_from: valid_from, effective_to: valid_to}

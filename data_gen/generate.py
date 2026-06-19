@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Генератор синтетического портфеля ECL/МСФО9 на уровне приземления `ecl__stg`
-(+ генерируемые источники `ecl__stg.r_coef_indv_reserves`, `r_migr_*`, `f_indv_signfcnt_migr`)
-и полные сетки коэффициентов `r_coef_*` (пишутся в dbt/seeds как CSV).
+(+ генерируемые источники `ecl__stg.r_migr_*`, `f_indv_signfcnt_migr`).
+Справочники r_ecl_*/r_lnk_*, коэффициенты r_coef_* и r_coef_indv_reserves переведены
+на rdmmesh (models/staging/rdm/, load_refdata.py) — генератор их больше не создаёт.
 
 Граница source — см. ASSUMPTIONS.md §1. Все метрики f_* и витрину считает dbt.
 
@@ -231,10 +232,7 @@ CREATE TABLE ecl__stg.f_bank_restr_dt (report_dt date NOT NULL, deal_id int8 NOT
   PRIMARY KEY (report_dt, deal_id, deal_dep_id, metric_val));
 
 -- Генерируемые источники в ecl__stg (зависят от портфеля)
-DROP TABLE IF EXISTS ecl__stg.r_coef_indv_reserves CASCADE;
-CREATE TABLE ecl__stg.r_coef_indv_reserves (report_dt date NOT NULL, deal_id int8 NOT NULL, deal_dep_id int4 NOT NULL,
-  deal_no varchar(50), refer_id varchar(50), metric_val numeric(18,4), valid_from date, valid_to date,
-  load_dttm timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (report_dt, deal_id, deal_dep_id));
+-- r_coef_indv_reserves переведён на rdmmesh (models/staging/rdm/) — здесь больше не создаётся.
 
 DROP TABLE IF EXISTS ecl__stg.r_migr_rfm_msb CASCADE;
 CREATE TABLE ecl__stg.r_migr_rfm_msb (biin varchar(12) NOT NULL, rfm_def_dt date NOT NULL,
@@ -285,62 +283,9 @@ def month_start(d: dt.date) -> dt.date:
 
 
 # ----------------------------------------------------------------------------
-# Сетки коэффициентов -> dbt/seeds/*.csv (полный декартов продукт ключей)
+# Коэффициенты r_coef_* переведены на rdmmesh (models/staging/rdm/r_coef_*.sql,
+# грузятся load_refdata.py из ecl__stg.rdm__*). Генерация их seed-CSV убрана.
 # ----------------------------------------------------------------------------
-def write_coef_seeds():
-    rng = random.Random(777)
-    SEEDS_DIR.mkdir(parents=True, exist_ok=True)
-    em = ESTIMATION_MNTH.isoformat()
-    products = list(range(1, 7))
-    branches = list(range(1, 4))
-    buckets = list(range(1, 8))
-    # КАЖДОЕ целое 4..100 (rem_duration сделки не обязательно кратно 4) — нулевой риск NULL-PD
-    rds = list(range(4, 101))
-
-    def pd_for(bucket):  # монотонно растёт по бакету
-        return round(min(0.99, 0.01 + (bucket - 1) * 0.14 + rng.uniform(-0.01, 0.02)), 6)
-
-    # r_coef_pd: estimation_mnth, product_id, branch_id, bucket, remaining_duration, metric_val, load_dttm
-    with open(SEEDS_DIR / "r_coef_pd.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["estimation_mnth", "product_id", "branch_id", "bucket", "remaining_duration", "metric_val", "load_dttm"])
-        for p in products:
-            for b in branches:
-                for bk in buckets:
-                    for rd in rds:
-                        val = round(min(0.999, pd_for(bk) * (1 + rd / 400.0)), 6)
-                        w.writerow([em, p, b, bk, rd, val, em])
-
-    # r_coef_pd_macro: estimation_mnth, product_id, bucket, remaining_duration, metric_val
-    with open(SEEDS_DIR / "r_coef_pd_macro.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["estimation_mnth", "product_id", "bucket", "remaining_duration", "metric_val", "load_dttm"])
-        for p in products:
-            for bk in buckets:
-                for rd in rds:
-                    w.writerow([em, p, bk, rd, round(rng.uniform(0.9, 1.15), 6), em])
-
-    # r_coef_ead_ttd: ОДНА строка на (product_id, bucket) — f_ead джойнит без ttd,
-    # поэтому ttd должен однозначно определяться парой (product, bucket), иначе дубли в f_ead.
-    with open(SEEDS_DIR / "r_coef_ead_ttd.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["estimation_mnth", "product_id", "bucket", "ttd", "metric_val", "load_dttm"])
-        for p in products:
-            for bk in buckets:
-                ttd = 6 + bk * 6   # time-to-default (мес) растёт по бакету
-                w.writerow([em, p, bk, ttd, round(rng.uniform(0.6, 1.0), 6), em])
-
-    # r_coef_lgd: estimation_mnth, pledge_group_id, remaining_duration(=months_in_default 0..120), metric_val
-    with open(SEEDS_DIR / "r_coef_lgd.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["estimation_mnth", "pledge_group_id", "remaining_duration", "metric_val", "load_dttm"])
-        for pg in list(range(1, 10)) + [999]:
-            base = {1: 35, 2: 60, 3: 10, 4: 45, 5: 55, 6: 30, 7: 25, 8: 70, 9: 90, 999: 90}[pg]
-            for md in range(0, 121):
-                val = min(100.0, base + md * 0.4)     # растёт с месяцами в дефолте, %
-                w.writerow([em, pg, md, round(val, 6), em])
-
-    print(f"  seeds r_coef_* записаны в {SEEDS_DIR}")
 
 
 # ----------------------------------------------------------------------------
@@ -531,9 +476,8 @@ def generate(conn, scale: str, seed: int):
                              '{"reason": "migr_cdw_large_exposure"}'])
     cp.copy("ecl__stg.f_indv_signfcnt_migr", ["biin", "metric_val", "calculated_from"], fis_migr)
 
-    # ---- срезы по report_dt: f_init_ptf, f_eff_rate, dpd*, restr, indv_reserves ----
+    # ---- срезы по report_dt: f_init_ptf, f_eff_rate, dpd*, restr ----
     print(f"[*] срезы report_dt: {[d.isoformat() for d in REPORT_DATES]}")
-    indv_reserves = []
     for di, rd in enumerate(REPORT_DATES):
         fip, eff, ddd, ddrd, d30, brd = [], [], [], [], [], []
         for (deal_id, cli_id, product_id, branch_id, profile, base_dpd, sdok, sched_end, refer) in deals:
@@ -580,10 +524,6 @@ def generate(conn, scale: str, seed: int):
             if profile in (2, 3) and rng.random() < 0.15:
                 brd.append([rd.isoformat(), deal_id, DEP, deal_no, refer,
                             (rd - dt.timedelta(days=rng.randint(60, 300))).isoformat()])
-            # индивидуальные коэффициенты резервов — на малую долю дефолтных сделок
-            if profile == 3 and rng.random() < 0.05:
-                indv_reserves.append([rd.isoformat(), deal_id, DEP, deal_no, refer,
-                                      round(rng.uniform(0.2, 0.95), 4), HIST_FROM.isoformat(), HIST_TO.isoformat()])
         cp.copy("ecl__stg.f_init_ptf",
                 ["report_dt", "bal_dep_id", "bal_dep_name", "cli_dep_id", "client_id", "dep_id", "dea_id", "doc_no",
                  "refer_id", "prod_id", "prod_code", "od", "od_pros", "od_sum", "percent", "percent_pros",
@@ -598,8 +538,6 @@ def generate(conn, scale: str, seed: int):
         cp.copy("ecl__stg.f_bank_restr_dt",
                 ["report_dt", "deal_id", "deal_dep_id", "deal_no", "refer_id", "metric_val"], brd)
         print(f"    {rd}: f_init_ptf={len(fip)}")
-    cp.copy("ecl__stg.r_coef_indv_reserves",
-            ["report_dt", "deal_id", "deal_dep_id", "deal_no", "refer_id", "metric_val", "valid_from", "valid_to"], indv_reserves)
 
     # ANALYZE для адекватных планов
     with conn.cursor() as cur:
@@ -617,13 +555,7 @@ def main():
     ap.add_argument("--user", default=os.environ.get("ECL_DB_USER", "ecl"))
     ap.add_argument("--password", default=os.environ.get("ECL_DB_PASSWORD", "ecl"))
     ap.add_argument("--dbname", default=os.environ.get("ECL_DB_NAME", "ecl"))
-    ap.add_argument("--seeds-only", action="store_true", help="только сгенерировать seeds r_coef_*")
     args = ap.parse_args()
-
-    print(f"== Генерация r_coef_* seeds ==")
-    write_coef_seeds()
-    if args.seeds_only:
-        return
 
     print(f"== Подключение к {args.host}:{args.port}/{args.dbname} (scale={args.scale}, seed={args.seed}) ==")
     conn = psycopg2.connect(host=args.host, port=args.port, user=args.user,

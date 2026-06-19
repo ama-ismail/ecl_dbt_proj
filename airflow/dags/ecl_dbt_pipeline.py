@@ -10,10 +10,16 @@ dbt-проект ECL примонтирован в платформенный Ai
 Креды БД берутся ТОЛЬКО из team-scoped connection `ecl_postgres`.
 
 """
+import os
 from datetime import datetime
 
 from airflow import DAG
-from airflow.providers.standard.operators.empty import EmptyOperator
+try:
+    # Airflow 3.x (платформенный data-platform): операторы вынесены в providers.standard
+    from airflow.providers.standard.operators.empty import EmptyOperator
+except ModuleNotFoundError:
+    # Airflow 2.x (локальный ECL-стек 2.10.5): EmptyOperator в core
+    from airflow.operators.empty import EmptyOperator
 
 from cosmos import (
     DbtTaskGroup, ProjectConfig, ProfileConfig, ExecutionConfig, RenderConfig,
@@ -21,7 +27,14 @@ from cosmos import (
 from cosmos.constants import ExecutionMode, TestBehavior, LoadMode
 from cosmos.profiles import PostgresUserPasswordProfileMapping
 
-ECL_PROJECT_DIR = "/opt/airflow/ecl_dbt"
+# Путь к dbt-проекту ECL. На платформе data-platform он монтируется как /opt/airflow/ecl_dbt,
+# в локальном ECL-стеке — как /opt/airflow/dbt. Берём из env ECL_DBT_PROJECT_DIR, иначе авто:
+# первый существующий (платформенный приоритетнее), иначе платформенный по умолчанию.
+ECL_PROJECT_DIR = os.environ.get("ECL_DBT_PROJECT_DIR") or next(
+    (p for p in ("/opt/airflow/ecl_dbt", "/opt/airflow/dbt")
+     if os.path.exists(os.path.join(p, "dbt_project.yml"))),
+    "/opt/airflow/ecl_dbt",
+)
 DBT_EXECUTABLE = "/opt/dbt-venv/bin/dbt"
 
 profile_config = ProfileConfig(
